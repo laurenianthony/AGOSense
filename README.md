@@ -71,5 +71,5 @@ npm run dev
 
 ## About
 
-BSIT Capstone Project — Polytechnic University of the Philippines (PUP), Calauan Campus (S.Y. 2026–2027)  
+BSIT Capstone Project — Polytechnic University of the Philippines (PUP), Calauan Campus 
 Author: Lauren Anthony S. Calderon
