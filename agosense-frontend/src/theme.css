@@ -165,7 +165,7 @@ button, a, select, input[type="checkbox"] { -webkit-tap-highlight-color: transpa
 .auth-brand { align-self: flex-start; margin-bottom: 18px; }
 .auth-brand .brand-mark { width: 44px; height: 44px; }
 [data-theme="light"] .dashboard-shell { min-height: 100svh; background: #f3f7fa; color: #1b2d40; }
-[data-theme="light"] .topbar { position: sticky; z-index: 100; top: 0; display: flex; justify-content: space-between; height: 68px; padding: 0 clamp(14px, 3vw, 32px); gap: 14px; border-bottom: 1px solid #dbe5ed; background: rgb(255 255 255 / 94%); box-shadow: 0 2px 12px rgb(17 41 63 / 5%); backdrop-filter: blur(14px); }
+[data-theme="light"] .topbar { position: sticky; z-index: 100; top: 0; display: flex; justify-content: space-between; height: 68px; padding: 0 clamp(14px, 3vw, 32px); gap: 14px; border-bottom: 1px solid #d9e4ec; background: rgb(255 255 255 / 94%); box-shadow: 0 2px 12px rgb(17 41 63 / 5%); backdrop-filter: blur(14px); }
 [data-theme="light"] .topbar-right { display: flex; align-items: center; gap: 9px; margin-left: auto; }
 [data-theme="light"] .global-station-switcher { min-height: 48px; padding: 0 9px; border-color: #d5e1e9; background: #f7fafc; color: #52677c; }
 [data-theme="light"] .global-station-switcher select { min-height: 44px; color: #263e53; }
@@ -193,6 +193,7 @@ button, a, select, input[type="checkbox"] { -webkit-tap-highlight-color: transpa
 [data-theme="light"] .page-intro h1, [data-theme="light"] .section-heading-row h2, [data-theme="light"] .panel-heading h2, [data-theme="light"] .report-intro h2, [data-theme="light"] .auth-heading h1 { color: #172b3f !important; }
 [data-theme="light"] .intro-copy, [data-theme="light"] .section-description, [data-theme="light"] .report-intro > p:not(.section-kicker) { color: #61778b !important; }
 [data-theme="light"] .summary-row > div, [data-theme="light"] .overview-panel, [data-theme="light"] .live-card, [data-theme="light"] .station-card, [data-theme="light"] .records-container, [data-theme="light"] .report-section, [data-theme="light"] .reports-list-panel, [data-theme="light"] .station-management, [data-theme="light"] .settings-panel { border-color: #d9e4ec !important; background: #fff !important; box-shadow: 0 5px 18px rgb(28 56 78 / 5%); }
+[data-theme="dark"] .overview-panel, [data-theme="dark"] .topbar { border-color: #17334d !important; }
 [data-theme="light"] .summary-label, [data-theme="light"] .live-card-label, [data-theme="light"] .metric-label, [data-theme="light"] .station-details-label, [data-theme="light"] .records-table th, [data-theme="light"] .history-filter, [data-theme="light"] .report-form label { color: #64798d !important; }
 [data-theme="light"] .summary-row strong, [data-theme="light"] .live-reading, [data-theme="light"] .metric-value, [data-theme="light"] .station-title h2, [data-theme="light"] .report-list-main > strong, [data-theme="light"] .records-table td, [data-theme="light"] .status-reading strong { color: #1a3044 !important; }
 [data-theme="light"] .summary-row small, [data-theme="light"] .live-card-foot, [data-theme="light"] .live-card-note, [data-theme="light"] .metric-hint, [data-theme="light"] .station-footer, [data-theme="light"] .report-list-main p, [data-theme="light"] .report-list-main small { color: #687f93 !important; }
