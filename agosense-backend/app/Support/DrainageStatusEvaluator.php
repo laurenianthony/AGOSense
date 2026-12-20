@@ -54,7 +54,7 @@ final class DrainageStatusEvaluator
 
         $lowFlow = ($flowRateLpm ?? 0) < 1.0;
 
-        if ($waterLevelCm >= $warningThresholdCm && $lowFlow) {
+        if ($waterLevelCm <= $warningThresholdCm && $lowFlow) {
             return [
                 'code' => 'blockage_detected',
                 'label' => 'Blockage Detected',
@@ -64,20 +64,6 @@ final class DrainageStatusEvaluator
                 'blockage_detected' => true,
                 'severity' => 'critical',
                 'badge' => 'CRITICAL',
-                'flow_rate_lpm' => $flowRateLpm,
-            ];
-        }
-
-        if ($waterLevelCm > 5.0 && $lowFlow) {
-            return [
-                'code' => 'stagnant_low_flow',
-                'label' => 'Stagnant / Low Flow',
-                'status_code' => 'stagnant_low_flow',
-                'status_label' => 'Stagnant / Low Flow',
-                'blockage_status' => 'Stagnant / Low Flow',
-                'blockage_detected' => false,
-                'severity' => 'warning',
-                'badge' => 'WARNING',
                 'flow_rate_lpm' => $flowRateLpm,
             ];
         }

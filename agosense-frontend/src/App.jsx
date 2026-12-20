@@ -53,6 +53,11 @@ const formatPhilippineTime = (value) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '--' : `${date.toLocaleString('en-PH', { timeZone: PH_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' })} PST (UTC+8)`;
 };
+const remainingRoomScaleCm = (water, threshold) => Math.max(water, threshold * 2);
+const remainingRoomPercent = (water, threshold) => {
+  const scale = remainingRoomScaleCm(water, threshold);
+  return scale > 0 ? Math.min(100, Math.max(0, (water / scale) * 100)) : 0;
+};
 const evaluateDrainageCondition = (reading, station) => {
   const rawWaterLevel = reading?.water_level_cm;
   const waterLevel = rawWaterLevel == null || rawWaterLevel === '' ? null : Number(rawWaterLevel);
@@ -68,11 +73,8 @@ const evaluateDrainageCondition = (reading, station) => {
   const warningThresholdCm = Number.isFinite(parsedThreshold) ? parsedThreshold : 60;
   const lowFlow = (flowRateLpm ?? 0) < 1.0;
 
-  if (waterLevel >= warningThresholdCm && lowFlow) {
+  if (waterLevel <= warningThresholdCm && lowFlow) {
     return { code: 'blockage_detected', label: 'Blockage Detected', blockageStatus: 'Blockage Detected', blockageDetected: true, severity: 'critical', badge: 'CRITICAL', flowRateLpm };
-  }
-  if (waterLevel > 5.0 && lowFlow) {
-    return { code: 'stagnant_low_flow', label: 'Stagnant / Low Flow', blockageStatus: 'Stagnant / Low Flow', blockageDetected: false, severity: 'warning', badge: 'WARNING', flowRateLpm };
   }
   return { code: 'normal', label: 'Clear / Safe', blockageStatus: 'Clear / Safe', blockageDetected: false, severity: 'safe', badge: 'SAFE', flowRateLpm };
 };
@@ -393,13 +395,15 @@ function StationCard({ station, stationId }) {
   const water = reading?.water_level_cm;
   const hasWater = station?.is_online !== false && Boolean(reading) && water != null && water !== '' && Number.isFinite(Number(water));
   const threshold = Number(station.warning_threshold_cm || 60);
+  const roomScaleCm = remainingRoomScaleCm(Number(water), threshold);
+  const roomPercent = remainingRoomPercent(Number(water), threshold);
   const condition = evaluateDrainageCondition(reading, station);
   const tone = conditionTone(condition.code);
   const nodeStatus = stationConnectivityStatus(station);
   const syncedAt = reading?.recorded_at || reading?.created_at || reading?.timestamp || station.last_synced_at;
   return <article className="station-card" id={stationId}>
     <div className="station-heading"><div className="station-title"><span className="station-code">{station.station_code || 'UNASSIGNED'}</span><h2>{station.location_name || 'Unnamed location'}</h2><p className="location-line"><MapPin size={14}/>{station.latitude}, {station.longitude}</p></div><span className={`status-pill ${nodeStatus}`}><i/>{nodeStatus === 'maintenance' ? 'Maintenance' : nodeStatus === 'online' ? 'Online' : 'Offline'}</span></div>
-    <div className="metrics-grid"><div className={`metric-tile water-${tone}`}><div className="metric-label"><Droplet size={16}/>Water level</div><div className="metric-value">{hasWater ? <>{formatValue(water)} <small>cm</small></> : '--'}</div><div className="level-track"><span style={{ width: hasWater ? `${Math.min(100, Math.max(0, Number(water)))}%` : '0%' }}/></div><div className="metric-hint">{hasWater ? `Warning at ${formatValue(threshold, 0)} cm` : 'Awaiting data'}</div></div><div className="metric-tile flow-tile"><div className="metric-label"><Waves size={16}/>Flow rate</div><div className="metric-value">{condition.flowRateLpm == null ? '--' : <>{formatValue(condition.flowRateLpm, 1)} <small>L/min</small></>}</div><div className="metric-hint">{condition.flowRateLpm == null ? 'Awaiting data' : 'Live sensor reading'}</div></div><div className={`blockage-tile ${tone}`}><span className="blockage-icon">{tone === 'critical' ? <ShieldAlert size={17}/> : tone === 'warning' ? <ArrowUp size={17}/> : tone === 'unknown' || tone === 'awaiting_data' ? <CircleHelp size={17}/> : <Check size={17}/>}</span><span><small>Drainage condition</small><strong>{condition.label}</strong></span></div></div>
+    <div className="metrics-grid"><div className={`metric-tile water-${tone}`}><div className="metric-label"><Droplet size={16}/>Remaining room</div><div className="metric-value">{hasWater ? <>{formatValue(water)} <small>cm</small></> : '--'}</div><div className="level-track"><span style={{ width: hasWater ? `${roomPercent}%` : '0%' }}/></div><div className="metric-hint">{hasWater ? `Warning at ≤ ${formatValue(threshold, 0)} cm remaining room` : 'Awaiting data'}</div></div><div className="metric-tile flow-tile"><div className="metric-label"><Waves size={16}/>Flow rate</div><div className="metric-value">{condition.flowRateLpm == null ? '--' : <>{formatValue(condition.flowRateLpm, 1)} <small>L/min</small></>}</div><div className="metric-hint">{condition.flowRateLpm == null ? 'Awaiting data' : 'Live sensor reading'}</div></div><div className={`blockage-tile ${tone}`}><span className="blockage-icon">{tone === 'critical' ? <ShieldAlert size={17}/> : tone === 'warning' ? <ArrowUp size={17}/> : tone === 'unknown' || tone === 'awaiting_data' ? <CircleHelp size={17}/> : <Check size={17}/>}</span><span><small>Drainage condition</small><strong>{condition.label}</strong></span></div></div>
     <footer className="station-footer"><span className="sync-time">Last sync / {syncedAt ? formatPhilippineTime(syncedAt) : 'No readings yet'}</span></footer>
   </article>;
 }
@@ -501,15 +505,18 @@ function TelemetryCards({ station }) {
   const water = hasWater ? waterValue : null;
   const condition = evaluateDrainageCondition(reading, station);
   const tone = conditionTone(condition.code);
+  const warningThresholdCm = Number(station?.warning_threshold_cm ?? 10);
+  const roomScaleCm = remainingRoomScaleCm(water ?? 0, warningThresholdCm);
+  const roomPercent = remainingRoomPercent(water ?? 0, warningThresholdCm);
   const hasHighWater = condition.code === 'blockage_detected' || condition.code === 'elevated_water';
   const isBlocked = condition.blockageDetected;
   const flowPerMinute = condition.flowRateLpm;
   return <><SectionHeading kicker="SYSTEM MONITORING" title="Live Drainage Status" description={station ? `${station.station_code} / ${station.location_name}` : 'Select a station to view its latest readings.'} aside={<span className={`live-badge ${hasWater ? 'is-live' : ''}`}><i/>{hasWater ? 'LIVE DATA' : 'NO DATA'}</span>}/>
     <div className="live-grid">
-      <article className="live-card"><div className="live-card-top"><span className="live-icon cyan"><Droplet size={18}/></span>{hasWater && <span className={`condition-badge ${tone}`}>{hasHighWater ? 'WARNING' : 'NORMAL'}</span>}</div><p className="live-card-label">Water Level</p><div className="live-reading">{hasWater ? <>{formatValue(current.water_level_cm)}<small> cm</small></> : '--'}</div><div className="water-progress"><span style={{ width: `${hasWater ? Math.min(100, Math.max(0, water)) : 0}%` }}/></div><div className="live-card-foot"><span>0 cm</span><span>100 cm scale</span></div></article>
+      <article className="live-card"><div className="live-card-top"><span className="live-icon cyan"><Droplet size={18}/></span>{hasWater && <span className={`condition-badge ${tone}`}>{hasHighWater ? 'WARNING' : 'NORMAL'}</span>}</div><p className="live-card-label">Remaining Room</p><div className="live-reading">{hasWater ? <>{formatValue(current.water_level_cm)}<small> cm</small></> : '--'}</div><div className="water-progress"><span style={{ width: `${hasWater ? roomPercent : 0}%` }}/></div><div className="live-card-foot"><span>0 cm room</span><span>{formatValue(roomScaleCm, 0)} cm room</span></div></article>
       <article className="live-card"><div className="live-card-top"><span className="live-icon blue"><Waves size={18}/></span>{hasFlow && <span className={`condition-badge ${flowPerMinute >= 1 ? 'normal' : 'warning'}`}>{flowPerMinute >= 1 ? 'FLOWING' : 'LOW FLOW'}</span>}</div><p className="live-card-label">Water Flow</p><div className="live-reading">{hasFlow ? <>{formatValue(flowPerMinute)}<small> L/min</small></> : '--'}</div>{hasFlow ? <div className="equalizer" aria-label="Flow visualization">{[34,58,76,47,90,64,38,70,50,82,44,63].map((height, index) => <i key={index} style={{ '--bar-height': `${height}%`, '--bar-delay': `${index * 65}ms` }}/>)}</div> : <p className="live-card-note">Awaiting data</p>}<div className="live-card-foot"><span>Flow rate</span><span>Latest station reading</span></div></article>
       <article className="live-card"><div className="live-card-top"><span className={`live-icon ${tone === 'critical' ? 'rose' : tone === 'warning' ? 'amber' : tone === 'unknown' ? 'unknown' : 'green'}`}>{tone === 'critical' ? <AlertTriangle size={18}/> : tone === 'warning' ? <ArrowUp size={18}/> : tone === 'unknown' ? <CircleHelp size={18}/> : <Check size={18}/>}</span><span className={`condition-badge ${tone}`}>{tone === 'critical' ? 'CRITICAL' : tone === 'warning' ? 'WARNING' : tone === 'unknown' ? 'NO DATA' : 'CLEAR'}</span></div><p className="live-card-label">Drainage Status</p><div className={`status-reading ${tone === 'critical' ? 'is-critical' : tone === 'warning' ? 'is-warning' : ''}`}>{tone === 'critical' ? <AlertTriangle size={23}/> : tone === 'warning' ? <ArrowUp size={25}/> : tone === 'unknown' ? <CircleHelp size={22}/> : <Check size={24}/>}<strong>{condition.label}</strong></div><p className="live-card-note">{station?.location_name || 'Select a station'}</p></article>
-      <article className="live-card"><div className="live-card-top"><span className={`live-icon ${tone === 'critical' ? 'rose' : tone === 'warning' ? 'amber' : tone === 'unknown' ? 'unknown' : 'green'}`}><ShieldAlert size={18}/></span><span className={`condition-badge ${tone}`}>{isBlocked ? 'DETECTED' : tone === 'warning' ? 'WARNING' : tone === 'unknown' ? 'NO DATA' : 'SAFE'}</span></div><p className="live-card-label">Blockage Detection</p><div className={`status-reading ${tone === 'critical' ? 'is-critical' : tone === 'warning' ? 'is-warning' : ''}`}>{tone === 'critical' ? <AlertTriangle size={16}/> : tone === 'warning' ? <ArrowUp size={16}/> : tone === 'unknown' ? <CircleHelp size={16}/> : <span className='safe-indicator'/>}<strong>{tone === 'unknown' ? 'Awaiting data' : condition.label}</strong></div><p className="live-card-note">Based on water depth and flow rate</p></article>
+      <article className="live-card"><div className="live-card-top"><span className={`live-icon ${tone === 'critical' ? 'rose' : tone === 'warning' ? 'amber' : tone === 'unknown' ? 'unknown' : 'green'}`}><ShieldAlert size={18}/></span><span className={`condition-badge ${tone}`}>{isBlocked ? 'DETECTED' : tone === 'warning' ? 'WARNING' : tone === 'unknown' ? 'NO DATA' : 'SAFE'}</span></div><p className="live-card-label">Blockage Detection</p><div className={`status-reading ${tone === 'critical' ? 'is-critical' : tone === 'warning' ? 'is-warning' : ''}`}>{tone === 'critical' ? <AlertTriangle size={16}/> : tone === 'warning' ? <ArrowUp size={16}/> : tone === 'unknown' ? <CircleHelp size={16}/> : <span className='safe-indicator'/>}<strong>{tone === 'unknown' ? 'Awaiting data' : condition.label}</strong></div><p className="live-card-note">Based on remaining room and flow rate</p></article>
     </div>
   </>;
 }

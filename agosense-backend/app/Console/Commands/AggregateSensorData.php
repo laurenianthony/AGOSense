@@ -50,8 +50,8 @@ class AggregateSensorData extends Command
             ->selectRaw('MAX(sensor_readings.flow_rate) as flow_max_lpm')
             ->selectRaw('AVG(sensor_readings.flow_rate) as flow_avg_lpm')
             ->selectRaw('COUNT(*) as readings_count')
-            ->selectRaw('SUM(CASE WHEN sensor_readings.water_level_cm >= COALESCE(stations.warning_threshold_cm, 60) THEN 1 ELSE 0 END) as anomaly_count')
-            ->selectRaw('SUM(CASE WHEN sensor_readings.water_level_cm >= COALESCE(stations.warning_threshold_cm, 60) AND sensor_readings.flow_rate IS NOT NULL AND sensor_readings.flow_rate < 1.0 THEN 1 ELSE 0 END) as blockage_count')
+            ->selectRaw('SUM(CASE WHEN sensor_readings.water_level_cm <= COALESCE(stations.warning_threshold_cm, 60) THEN 1 ELSE 0 END) as anomaly_count')
+            ->selectRaw('SUM(CASE WHEN sensor_readings.water_level_cm <= COALESCE(stations.warning_threshold_cm, 60) AND sensor_readings.flow_rate IS NOT NULL AND sensor_readings.flow_rate < 1.0 THEN 1 ELSE 0 END) as blockage_count')
             ->where('sensor_readings.recorded_at', '<', $before)
             ->groupBy('sensor_readings.station_id')
             ->groupByRaw($bucketExpression);
