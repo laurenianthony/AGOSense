@@ -13,6 +13,7 @@ final class DrainageStatusEvaluator
             return [
                 'code' => 'awaiting_data',
                 'label' => 'Awaiting data',
+                'water_level_status' => 'Awaiting data',
                 'status_code' => 'awaiting_data',
                 'status_label' => 'Awaiting data',
                 'blockage_status' => 'Awaiting data',
@@ -28,6 +29,7 @@ final class DrainageStatusEvaluator
             return [
                 'code' => 'sensor_error',
                 'label' => 'SENSOR ERROR / CHECK PROBE',
+                'water_level_status' => 'SENSOR ERROR',
                 'status_code' => 'sensor_error',
                 'status_label' => 'SENSOR ERROR / CHECK PROBE',
                 'blockage_status' => 'SENSOR ERROR / CHECK PROBE',
@@ -44,6 +46,7 @@ final class DrainageStatusEvaluator
             return [
                 'code' => 'sensor_error',
                 'label' => 'SENSOR ERROR / CHECK PROBE',
+                'water_level_status' => 'SENSOR ERROR',
                 'status_code' => 'sensor_error',
                 'status_label' => 'SENSOR ERROR / CHECK PROBE',
                 'blockage_status' => 'SENSOR ERROR / CHECK PROBE',
@@ -77,9 +80,10 @@ final class DrainageStatusEvaluator
             return [
                 'code' => $activeFlow ? 'normal_active' : 'normal_resting',
                 'label' => 'NORMAL / CLEAR',
+                'water_level_status' => 'NORMAL',
                 'status_code' => $activeFlow ? 'normal_active' : 'normal_resting',
                 'status_label' => 'NORMAL / CLEAR',
-                'blockage_status' => 'NORMAL / CLEAR',
+                'blockage_status' => $activeFlow ? 'NO BLOCKAGE' : 'CLEAR / SAFE',
                 'blockage_detected' => false,
                 'severity' => 'safe',
                 'badge' => 'CLEAR',
@@ -92,30 +96,32 @@ final class DrainageStatusEvaluator
 
         if (!$lowFlow) {
             return [
-                'code' => 'high_flow',
-                'label' => 'HIGH FLOW',
-                'status_code' => 'high_flow',
-                'status_label' => 'HIGH FLOW',
-                'blockage_status' => 'HIGH FLOW',
+                'code' => 'overflow_active',
+                'label' => 'OVERFLOW',
+                'water_level_status' => 'OVERFLOW',
+                'status_code' => 'overflow_active',
+                'status_label' => 'OVERFLOW',
+                'blockage_status' => 'NO BLOCKAGE',
                 'blockage_detected' => false,
-                'severity' => 'safe',
-                'badge' => 'HIGH FLOW',
+                'severity' => 'warning',
+                'badge' => 'OVERFLOW',
                 'flow_rate_lpm' => $flowRateLpm,
-                'description' => 'High water with active flow (≥ 1.0 L/min) — heavy rain runoff, no blockage detected.',
+                'description' => 'Overflow warning — water level reached 5.0 cm despite active flow (≥ 1.0 L/min).',
             ];
         }
 
         return [
             'code' => 'blockage_detected',
-            'label' => 'WARNING / BLOCKED',
+            'label' => 'CRITICAL / BLOCKED',
+            'water_level_status' => 'OVERFLOW',
             'status_code' => 'blockage_detected',
-            'status_label' => 'WARNING / BLOCKED',
-            'blockage_status' => 'WARNING / BLOCKED',
+            'status_label' => 'CRITICAL / BLOCKED',
+            'blockage_status' => 'BLOCKAGE DETECTED',
             'blockage_detected' => true,
             'severity' => 'critical',
             'badge' => 'CRITICAL',
             'flow_rate_lpm' => $flowRateLpm,
-            'description' => 'Blockage detected — high water level with stagnant/low flow (< 1.0 L/min).',
+            'description' => 'Blockage detected — water level reached 5.0 cm with stagnant/low flow (< 1.0 L/min).',
         ];
     }
 }

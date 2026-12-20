@@ -38,18 +38,24 @@ class SensorRecordsController extends Controller
             $condition = $blocked
                 ? [
                     'code' => 'blockage_detected',
-                    'label' => 'WARNING / BLOCKED',
-                    'description' => 'Blockage detected — high water level with stagnant/low flow (< 1.0 L/min).',
+                    'label' => 'CRITICAL / BLOCKED',
+                    'water_level_status' => 'OVERFLOW',
+                    'blockage_status' => 'BLOCKAGE DETECTED',
+                    'description' => 'Blockage detected — water level reached 5.0 cm with stagnant/low flow (< 1.0 L/min).',
                 ]
                 : ($anomaly
                     ? [
-                        'code' => 'high_flow',
-                        'label' => 'HIGH FLOW',
-                        'description' => 'High water with active flow (≥ 1.0 L/min) — heavy rain runoff, no blockage detected.',
+                        'code' => 'overflow_active',
+                        'label' => 'OVERFLOW',
+                        'water_level_status' => 'OVERFLOW',
+                        'blockage_status' => 'NO BLOCKAGE',
+                        'description' => 'Overflow warning — water level reached 5.0 cm despite active flow (≥ 1.0 L/min).',
                     ]
                     : [
                         'code' => $activeFlow ? 'normal_active' : 'normal_resting',
                         'label' => 'NORMAL / CLEAR',
+                        'water_level_status' => 'NORMAL',
+                        'blockage_status' => $activeFlow ? 'NO BLOCKAGE' : 'CLEAR / SAFE',
                         'description' => $activeFlow
                             ? 'Normal runoff — low water level with active flow.'
                             : 'Dry / resting state — no significant water or flow detected.',
@@ -189,7 +195,7 @@ class SensorRecordsController extends Controller
         $query = DB::table('daily_sensor_summaries as summary')
             ->join('stations', 'stations.id', '=', 'summary.station_id')
             ->select('summary.id as row_id', 'summary.bucket_start as recorded_at', 'stations.station_code', 'summary.water_avg_cm as water_level_cm', 'summary.flow_avg_lpm as flow_rate')
-            ->selectRaw("CASE WHEN summary.blockage_count > 0 THEN 'WARNING / BLOCKED' WHEN summary.anomaly_count > 0 THEN 'HIGH FLOW' ELSE 'NORMAL / CLEAR' END as status");
+            ->selectRaw("CASE WHEN summary.blockage_count > 0 THEN 'CRITICAL / BLOCKED' WHEN summary.anomaly_count > 0 THEN 'OVERFLOW' ELSE 'NORMAL / CLEAR' END as status");
 
         if (filter_var($filters['anomalies'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->where('summary.anomaly_count', '>', 0);
