@@ -56,24 +56,61 @@ const formatPhilippineTime = (value) => {
 const evaluateDrainageCondition = (reading, station) => {
   const rawWaterLevel = reading?.water_level_cm;
   const waterLevel = rawWaterLevel == null || rawWaterLevel === '' ? null : Number(rawWaterLevel);
-  if (station?.is_online === false || !reading || waterLevel === null || !Number.isFinite(waterLevel)) {
-    return { code: 'awaiting_data', label: 'Awaiting data', blockageStatus: 'Awaiting data', blockageDetected: false, severity: 'offline', badge: 'OFFLINE', flowRateLpm: null };
+  if (station?.is_online === false || !reading) {
+    return { code: 'awaiting_data', label: 'Awaiting data', blockageStatus: 'Awaiting data', blockageDetected: false, severity: 'offline', badge: 'OFFLINE', flowRateLpm: null, description: 'Awaiting live sensor data.' };
+  }
+  if (waterLevel === null || !Number.isFinite(waterLevel)) {
+    return { code: 'sensor_error', label: 'SENSOR ERROR / CHECK PROBE', blockageStatus: 'SENSOR ERROR / CHECK PROBE', blockageDetected: false, severity: 'offline', badge: 'SENSOR ERROR', flowRateLpm: null, description: 'Sensor error — water level reading is invalid or in the ultrasonic blind zone.' };
   }
 
   const rawFlowRate = reading.flow_rate_lpm ?? reading.flow_rate;
   const numericFlowRate = rawFlowRate == null || rawFlowRate === '' ? null : Number(rawFlowRate);
   const flowRateLpm = Number.isFinite(numericFlowRate) ? numericFlowRate : null;
   const rawThreshold = station?.warning_threshold_cm;
-  const parsedThreshold = rawThreshold == null || rawThreshold === '' ? 60 : Number(rawThreshold);
-  const warningThresholdCm = Number.isFinite(parsedThreshold) ? parsedThreshold : 60;
+  const parsedThreshold = rawThreshold == null || rawThreshold === '' ? 5 : Number(rawThreshold);
+  const warningThresholdCm = Number.isFinite(parsedThreshold) ? parsedThreshold : 5;
   const lowFlow = (flowRateLpm ?? 0) < 1.0;
+  const highWater = waterLevel >= warningThresholdCm;
 
-  if (waterLevel >= warningThresholdCm && lowFlow) {
-    return { code: 'blockage_detected', label: 'Blockage Detected', blockageStatus: 'Blockage Detected', blockageDetected: true, severity: 'critical', badge: 'CRITICAL', flowRateLpm };
+  if (!highWater) {
+    const activeFlow = (flowRateLpm ?? 0) >= 1.0;
+    return {
+      code: activeFlow ? 'normal_active' : 'normal_resting',
+      label: 'NORMAL / CLEAR',
+      blockageStatus: 'NORMAL / CLEAR',
+      blockageDetected: false,
+      severity: 'safe',
+      badge: 'CLEAR',
+      flowRateLpm,
+      description: activeFlow
+        ? 'Normal runoff — low water level with active flow.'
+        : 'Dry / resting state — no significant water or flow detected.',
+    };
   }
-  return { code: 'normal', label: 'Clear / Safe', blockageStatus: 'Clear / Safe', blockageDetected: false, severity: 'safe', badge: 'SAFE', flowRateLpm };
+  if (!lowFlow) {
+    return {
+      code: 'high_flow',
+      label: 'HIGH FLOW',
+      blockageStatus: 'HIGH FLOW',
+      blockageDetected: false,
+      severity: 'safe',
+      badge: 'HIGH FLOW',
+      flowRateLpm,
+      description: 'High water with active flow (≥ 1.0 L/min) — heavy rain runoff, no blockage detected.',
+    };
+  }
+  return {
+    code: 'blockage_detected',
+    label: 'WARNING / BLOCKED',
+    blockageStatus: 'WARNING / BLOCKED',
+    blockageDetected: true,
+    severity: 'critical',
+    badge: 'CRITICAL',
+    flowRateLpm,
+    description: 'Blockage detected — high water level with stagnant/low flow (< 1.0 L/min).',
+  };
 };
-const conditionTone = (code) => code === 'blockage_detected' ? 'critical' : ['elevated_water', 'stagnant_low_flow'].includes(code) ? 'warning' : code === 'normal' ? 'normal' : 'unknown';
+const conditionTone = (code) => code === 'blockage_detected' ? 'critical' : ['elevated_water', 'stagnant_low_flow'].includes(code) ? 'warning' : ['normal', 'normal_active', 'normal_resting', 'high_flow'].includes(code) ? 'normal' : 'unknown';
 
 class DashboardErrorBoundary extends Component {
   state = { error: null };
@@ -119,7 +156,7 @@ function SettingsPage({ theme, setTheme, stations, selectedStation, onThresholdS
   const [passwordFeedback, setPasswordFeedback] = useState(null);
   const [thresholdStationId, setThresholdStationId] = useState(selectedStation?.id ? String(selectedStation.id) : '');
   const thresholdStation = stations.find((station) => String(station.id) === String(thresholdStationId));
-  const [threshold, setThreshold] = useState(String(thresholdStation?.warning_threshold_cm ?? 60));
+  const [threshold, setThreshold] = useState(String(thresholdStation?.warning_threshold_cm ?? 5));
   const [thresholdBusy, setThresholdBusy] = useState(false);
   const [thresholdFeedback, setThresholdFeedback] = useState(null);
 
@@ -177,11 +214,11 @@ function SettingsPage({ theme, setTheme, stations, selectedStation, onThresholdS
         <button className="settings-primary-button" type="submit" disabled={passwordBusy}>{passwordBusy ? 'Updating password…' : 'Update password'}</button>
       </form></section>
       <section className="settings-panel settings-threshold"><div className="settings-panel-heading"><Gauge size={20}/><span><strong>Alert threshold</strong><small>Trigger elevated water alerts at this station’s configured depth.</small></span></div>{isAdmin ? <form className="settings-form" onSubmit={saveThreshold}>
-        <label className="settings-field" htmlFor="settings-threshold-station">Station<select id="settings-threshold-station" name="station_id" value={thresholdStationId} onChange={(event) => { setThresholdStationId(event.target.value); const station = stations.find((item) => String(item.id) === event.target.value); setThreshold(String(station?.warning_threshold_cm ?? 60)); setThresholdFeedback(null); }} required><option value="" disabled>Select a station</option>{sortedStations.map((station) => <option key={station.id} value={station.id}>{station.station_code} · {station.location_name}</option>)}</select></label>
-        <label className="settings-field" htmlFor="settings-threshold-cm">Water level limit (cm)<input id="settings-threshold-cm" name="warning_threshold_cm" type="number" min="1" max="10000" step="0.1" value={threshold} onChange={(event) => setThreshold(event.target.value)} required/><small>Current limit: {thresholdStation?.warning_threshold_cm ?? 60} cm. Blockage detection also checks low flow.</small></label>
+        <label className="settings-field" htmlFor="settings-threshold-station">Station<select id="settings-threshold-station" name="station_id" value={thresholdStationId} onChange={(event) => { setThresholdStationId(event.target.value); const station = stations.find((item) => String(item.id) === event.target.value); setThreshold(String(station?.warning_threshold_cm ?? 5)); setThresholdFeedback(null); }} required><option value="" disabled>Select a station</option>{sortedStations.map((station) => <option key={station.id} value={station.id}>{station.station_code} · {station.location_name}</option>)}</select></label>
+        <label className="settings-field" htmlFor="settings-threshold-cm">Water level limit (cm)<input id="settings-threshold-cm" name="warning_threshold_cm" type="number" min="1" max="10000" step="0.1" value={threshold} onChange={(event) => setThreshold(event.target.value)} required/><small>Current limit: {thresholdStation?.warning_threshold_cm ?? 5} cm. Blockage detection also checks low flow.</small></label>
         {thresholdFeedback && <p className={`settings-feedback ${thresholdFeedback.type}`} role={thresholdFeedback.type === 'error' ? 'alert' : 'status'}>{thresholdFeedback.text}</p>}
         <button className="settings-primary-button" type="submit" disabled={!thresholdStationId || thresholdBusy}>{thresholdBusy ? 'Saving threshold…' : 'Save alert threshold'}</button>
-      </form> : <p className="settings-readonly">Threshold editing is available to administrators. Current selected station limit: <strong>{selectedStation?.warning_threshold_cm ?? 60} cm</strong>.</p>}</section>
+      </form> : <p className="settings-readonly">Threshold editing is available to administrators. Current selected station limit: <strong>{selectedStation?.warning_threshold_cm ?? 5} cm</strong>.</p>}</section>
     </div>
   </section>;
 }
@@ -306,7 +343,7 @@ function RecordsTable({ stations, selectedStation }) {
             const at = record.recorded_at || record.created_at || record.timestamp;
             const condition = record.drainage_condition || evaluateDrainageCondition(record, record.station || selectedStationRecord);
             const recordStation = record.station || selectedStationRecord;
-            const statusLabel = condition.code === 'normal' ? 'Normal' : condition.code === 'elevated_water' ? 'Warning' : condition.code === 'blockage_detected' ? 'Blockage' : 'Awaiting data';
+            const statusLabel = condition.code === 'normal_active' || condition.code === 'normal_resting' ? 'NORMAL / CLEAR' : condition.code === 'high_flow' ? 'HIGH FLOW' : condition.code === 'blockage_detected' ? 'WARNING / BLOCKED' : condition.code === 'sensor_error' ? 'SENSOR ERROR / CHECK PROBE' : 'Awaiting data';
             return <article className="record-card" key={`mobile-${period}-${record.id}-${at}`}><div className="record-card-heading"><div><strong>{recordStation?.location_name || recordStation?.station_code || 'Drainage station'}</strong><small>{recordStation?.station_code || 'Station'}</small></div><RecordStatus status={statusLabel}/></div><p className="record-card-time"><Clock3 size={14}/>{formatPhilippineTime(at)}</p><p className="record-card-time">Daily summary · {record.readings_count || 0} sensor readings</p><div className="record-card-metrics"><div><span>Average water level</span><strong>{formatValue(record.water_level_cm)} <small>cm</small></strong></div><div><span>Average flow rate</span><strong>{formatValue(record.flow_rate, 2)} <small>L/min</small></strong></div></div></article>;
           })}</div></>}
     </div>
@@ -389,7 +426,7 @@ function StationCard({ station, stationId }) {
   const reading = readingFor(station);
   const water = reading?.water_level_cm;
   const hasWater = station?.is_online !== false && Boolean(reading) && water != null && water !== '' && Number.isFinite(Number(water));
-  const threshold = Number(station.warning_threshold_cm || 60);
+  const threshold = Number(station.warning_threshold_cm || 5);
   const condition = evaluateDrainageCondition(reading, station);
   const tone = conditionTone(condition.code);
   const nodeStatus = stationConnectivityStatus(station);
@@ -401,7 +438,7 @@ function StationCard({ station, stationId }) {
   </article>;
 }
 
-const blankStation = { station_code: '', location_name: '', latitude: CENTER.latitude, longitude: CENTER.longitude, status: 'active', warning_threshold_cm: 60 };
+const blankStation = { station_code: '', location_name: '', latitude: CENTER.latitude, longitude: CENTER.longitude, status: 'active', warning_threshold_cm: 5 };
 
 function StationManagement({ stations, onSaved }) {
   const sortedStations = sortStations(stations);
@@ -422,7 +459,7 @@ function StationManagement({ stations, onSaved }) {
       latitude: selected.latitude ?? '',
       longitude: selected.longitude ?? '',
       status: selected.status || 'active',
-      warning_threshold_cm: selected.warning_threshold_cm ?? 60,
+      warning_threshold_cm: selected.warning_threshold_cm ?? 5,
     } : blankStation);
     setFeedback(null);
   };
@@ -498,15 +535,27 @@ function TelemetryCards({ station }) {
   const water = hasWater ? waterValue : null;
   const condition = evaluateDrainageCondition(reading, station);
   const tone = conditionTone(condition.code);
-  const hasHighWater = condition.code === 'blockage_detected' || condition.code === 'elevated_water';
-  const isBlocked = condition.blockageDetected;
+  const warningThresholdCm = Number(station?.warning_threshold_cm ?? 5);
+  const highWater = water != null && water >= warningThresholdCm;
   const flowPerMinute = condition.flowRateLpm;
+  const statusBadge = condition.code === 'blockage_detected'
+    ? 'CRITICAL'
+    : condition.code === 'high_flow'
+      ? 'HIGH FLOW'
+      : condition.code === 'sensor_error'
+        ? 'SENSOR ERROR'
+        : condition.code === 'normal_active' || condition.code === 'normal_resting'
+          ? 'CLEAR'
+          : 'NO DATA';
+  const flowTone = flowPerMinute <= 0.1 ? (highWater ? 'critical' : 'unknown') : flowPerMinute < 1.0 ? 'warning' : 'normal';
+  const flowBadge = flowPerMinute <= 0.1 ? 'NO FLOW' : flowPerMinute < 1.0 ? 'LOW FLOW' : 'FLOWING';
+  const isBlocked = condition.blockageDetected;
   return <><SectionHeading kicker="SYSTEM MONITORING" title="Live Drainage Status" description={station ? `${station.station_code} / ${station.location_name}` : 'Select a station to view its latest readings.'} aside={<span className={`live-badge ${hasWater ? 'is-live' : ''}`}><i/>{hasWater ? 'LIVE DATA' : 'NO DATA'}</span>}/>
     <div className="live-grid">
-      <article className="live-card"><div className="live-card-top"><span className="live-icon cyan"><Droplet size={18}/></span>{hasWater && <span className={`condition-badge ${tone}`}>{hasHighWater ? 'WARNING' : 'NORMAL'}</span>}</div><p className="live-card-label">Water Level</p><div className="live-reading">{hasWater ? <>{formatValue(current.water_level_cm)}<small> cm</small></> : '--'}</div><div className="water-progress"><span style={{ width: `${hasWater ? Math.min(100, Math.max(0, water)) : 0}%` }}/></div><div className="live-card-foot"><span>0 cm</span><span>100 cm scale</span></div></article>
-      <article className="live-card"><div className="live-card-top"><span className="live-icon blue"><Waves size={18}/></span>{hasFlow && <span className={`condition-badge ${flowPerMinute >= 1 ? 'normal' : 'warning'}`}>{flowPerMinute >= 1 ? 'FLOWING' : 'LOW FLOW'}</span>}</div><p className="live-card-label">Water Flow</p><div className="live-reading">{hasFlow ? <>{formatValue(flowPerMinute)}<small> L/min</small></> : '--'}</div>{hasFlow ? <div className="equalizer" aria-label="Flow visualization">{[34,58,76,47,90,64,38,70,50,82,44,63].map((height, index) => <i key={index} style={{ '--bar-height': `${height}%`, '--bar-delay': `${index * 65}ms` }}/>)}</div> : <p className="live-card-note">Awaiting data</p>}<div className="live-card-foot"><span>Flow rate</span><span>Latest station reading</span></div></article>
-      <article className="live-card"><div className="live-card-top"><span className={`live-icon ${tone === 'critical' ? 'rose' : tone === 'warning' ? 'amber' : tone === 'unknown' ? 'unknown' : 'green'}`}>{tone === 'critical' ? <AlertTriangle size={18}/> : tone === 'warning' ? <ArrowUp size={18}/> : tone === 'unknown' ? <CircleHelp size={18}/> : <Check size={18}/>}</span><span className={`condition-badge ${tone}`}>{tone === 'critical' ? 'CRITICAL' : tone === 'warning' ? 'WARNING' : tone === 'unknown' ? 'NO DATA' : 'CLEAR'}</span></div><p className="live-card-label">Drainage Status</p><div className={`status-reading ${tone === 'critical' ? 'is-critical' : tone === 'warning' ? 'is-warning' : ''}`}>{tone === 'critical' ? <AlertTriangle size={23}/> : tone === 'warning' ? <ArrowUp size={25}/> : tone === 'unknown' ? <CircleHelp size={22}/> : <Check size={24}/>}<strong>{condition.label}</strong></div><p className="live-card-note">{station?.location_name || 'Select a station'}</p></article>
-      <article className="live-card"><div className="live-card-top"><span className={`live-icon ${tone === 'critical' ? 'rose' : tone === 'warning' ? 'amber' : tone === 'unknown' ? 'unknown' : 'green'}`}><ShieldAlert size={18}/></span><span className={`condition-badge ${tone}`}>{isBlocked ? 'DETECTED' : tone === 'warning' ? 'WARNING' : tone === 'unknown' ? 'NO DATA' : 'SAFE'}</span></div><p className="live-card-label">Blockage Detection</p><div className={`status-reading ${tone === 'critical' ? 'is-critical' : tone === 'warning' ? 'is-warning' : ''}`}>{tone === 'critical' ? <AlertTriangle size={16}/> : tone === 'warning' ? <ArrowUp size={16}/> : tone === 'unknown' ? <CircleHelp size={16}/> : <span className='safe-indicator'/>}<strong>{tone === 'unknown' ? 'Awaiting data' : condition.label}</strong></div><p className="live-card-note">Based on water depth and flow rate</p></article>
+      <article className="live-card"><div className="live-card-top"><span className="live-icon cyan"><Droplet size={18}/></span>{hasWater && <span className={`condition-badge ${tone}`}>{statusBadge}</span>}</div><p className="live-card-label">Water Level</p><div className="live-reading">{hasWater ? <>{formatValue(current.water_level_cm)}<small> cm</small></> : '--'}</div><div className="water-progress"><span style={{ width: `${hasWater ? Math.min(100, Math.max(0, water)) : 0}%` }}/></div><div className="live-card-foot"><span>0 cm</span><span>100 cm scale</span></div></article>
+      <article className="live-card"><div className="live-card-top"><span className="live-icon blue"><Waves size={18}/></span>{hasFlow && <span className={`condition-badge ${flowTone}`}>{flowBadge}</span>}</div><p className="live-card-label">Water Flow</p><div className="live-reading">{hasFlow ? <>{formatValue(flowPerMinute)}<small> L/min</small></> : '--'}</div>{hasFlow ? <div className="equalizer" aria-label="Flow visualization">{[34,58,76,47,90,64,38,70,50,82,44,63].map((height, index) => <i key={index} style={{ '--bar-height': `${height}%`, '--bar-delay': `${index * 65}ms` }}/>)}</div> : <p className="live-card-note">Awaiting data</p>}<div className="live-card-foot"><span>Flow rate</span><span>Latest station reading</span></div></article>
+      <article className="live-card"><div className="live-card-top"><span className={`live-icon ${tone === 'critical' ? 'rose' : tone === 'warning' ? 'amber' : tone === 'unknown' ? 'unknown' : 'green'}`}>{tone === 'critical' ? <AlertTriangle size={18}/> : tone === 'warning' ? <ArrowUp size={18}/> : tone === 'unknown' ? <CircleHelp size={18}/> : <Check size={18}/>}</span><span className={`condition-badge ${tone}`}>{statusBadge}</span></div><p className="live-card-label">Drainage Status</p><div className={`status-reading ${tone === 'critical' ? 'is-critical' : tone === 'warning' ? 'is-warning' : ''}`}>{tone === 'critical' ? <AlertTriangle size={23}/> : tone === 'warning' ? <ArrowUp size={25}/> : tone === 'unknown' ? <CircleHelp size={22}/> : <Check size={24}/>}<strong>{condition.label}</strong></div><p className="live-card-note">{station?.location_name || 'Select a station'}</p></article>
+      <article className="live-card"><div className="live-card-top"><span className={`live-icon ${tone === 'critical' ? 'rose' : tone === 'warning' ? 'amber' : tone === 'unknown' ? 'unknown' : 'green'}`}><ShieldAlert size={18}/></span><span className={`condition-badge ${tone}`}>{isBlocked ? 'DETECTED' : condition.code === 'high_flow' ? 'NO BLOCKAGE' : tone === 'unknown' ? 'NO DATA' : 'SAFE'}</span></div><p className="live-card-label">Blockage Detection</p><div className={`status-reading ${tone === 'critical' ? 'is-critical' : tone === 'warning' ? 'is-warning' : ''}`}>{tone === 'critical' ? <AlertTriangle size={16}/> : tone === 'warning' ? <ArrowUp size={16}/> : tone === 'unknown' ? <CircleHelp size={16}/> : <span className='safe-indicator'/>}<strong>{condition.label}</strong></div><p className="live-card-note">{condition.description}</p></article>
     </div>
   </>;
 }
@@ -755,7 +804,7 @@ export default function App() {
       {activeTab === 'map' && <section className="tab-page"><StationMap stations={stations} selectedStation={selectedStation} onOpenStation={openStationTelemetry}/>{isAdmin && <StationManagement stations={stations} onSaved={fetchDashboard}/>}</section>}
       {activeTab === 'reports' && <section className="tab-page reports-page"><div className="page-intro compact-intro"><div><p className="eyebrow">FIELD OPERATIONS</p><h1>Field reports</h1><p className="intro-copy">Submit a local observation and review reports available to your account.</p></div><span className="role-context">{isAdmin ? 'ADMIN VIEW / ALL SUBMISSIONS' : 'VIEWER / YOUR SUBMISSIONS'}</span></div><FieldReportForm role={role} stations={stations} selectedStationId={selectedStation?.id ? String(selectedStation.id) : ''} onStationChange={setSelectedStationId} onSubmitted={fetchFieldReports}/><ReportsList reports={fieldReports} loading={reportsLoading} error={reportsError} isAdmin={isAdmin} onStatusUpdate={updateReportStatus}/></section>}
       {activeTab === 'history' && <section className="tab-page history-page"><RecordsTable key={selectedStation?.id || 'all-stations'} stations={stations} selectedStation={selectedStation}/></section>}
-      {activeTab === 'settings' && <section className="tab-page"><SettingsPage key={`${selectedStation?.id || 'no-station'}-${selectedStation?.warning_threshold_cm ?? 60}`} theme={theme} setTheme={setTheme} stations={stations} selectedStation={selectedStation} onThresholdSaved={fetchDashboard} isAdmin={isAdmin}/></section>}
+      {activeTab === 'settings' && <section className="tab-page"><SettingsPage key={`${selectedStation?.id || 'no-station'}-${selectedStation?.warning_threshold_cm ?? 5}`} theme={theme} setTheme={setTheme} stations={stations} selectedStation={selectedStation} onThresholdSaved={fetchDashboard} isAdmin={isAdmin}/></section>}
       {activeTab === 'approvals' && isAdmin && <section className="tab-page"><PendingUsersList/></section>}
       </main>
     </div>

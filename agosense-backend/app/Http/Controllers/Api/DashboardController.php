@@ -42,7 +42,7 @@ class DashboardController extends Controller
             $station->setAttribute('drainage_condition', DrainageStatusEvaluator::evaluate(
                 $isOnline ? $latestReading?->water_level_cm : null,
                 $isOnline ? $latestReading?->flow_rate : null,
-                $station->warning_threshold_cm ?? 60,
+                $station->warning_threshold_cm ?? 5,
                 $isOnline,
             ));
         });

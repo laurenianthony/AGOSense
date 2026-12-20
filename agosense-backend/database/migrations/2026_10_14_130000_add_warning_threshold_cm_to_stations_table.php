@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('stations', function (Blueprint $table) {
-            $table->float('warning_threshold_cm')->default(60)->after('status');
+            $table->float('warning_threshold_cm')->default(5)->after('status');
         });
     }
 
