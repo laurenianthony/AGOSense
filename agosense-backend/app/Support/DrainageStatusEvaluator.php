@@ -54,7 +54,7 @@ final class DrainageStatusEvaluator
 
         $lowFlow = ($flowRateLpm ?? 0) < 1.0;
 
-        if ($waterLevelCm <= $warningThresholdCm && $lowFlow) {
+        if ($waterLevelCm >= $warningThresholdCm && $lowFlow) {
             return [
                 'code' => 'blockage_detected',
                 'label' => 'Blockage Detected',

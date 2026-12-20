@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Station;
 use App\Models\SensorReading;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 class SensorDataController extends Controller
 {
@@ -22,25 +21,7 @@ class SensorDataController extends Controller
 
         $station = Station::where('station_code', $validated['station_code'])->firstOrFail();
         $waterLevelCm = $validated['water_level_cm'];
-        $previous = $station->sensorReadings()->latest('recorded_at')->first();
         $now = now();
-
-        // A lone near-zero echo immediately after a healthy reading is usually
-        // a sensor glitch. Store it as null; accept a following near-zero as
-        // confirmation when the preceding sample was that null candidate.
-        if ($waterLevelCm !== null && (float) $waterLevelCm <= 0.5 && $previous) {
-            $previousAt = $previous->recorded_at ? Carbon::parse($previous->recorded_at)->utc() : null;
-            $withinHeartbeatWindow = $previousAt && $previousAt->diffInSeconds($now->copy()->utc()) <= 30;
-            $previousWasZeroCandidate = $previous->water_level_cm === null
-                && $previous->created_at
-                && Carbon::parse($previous->created_at)->utc()->diffInSeconds($now->copy()->utc()) <= 30;
-
-            if ($withinHeartbeatWindow && (float) $previous->water_level_cm > 5.0) {
-                $waterLevelCm = null;
-            } elseif ($withinHeartbeatWindow && $previousWasZeroCandidate) {
-                $waterLevelCm = (float) $waterLevelCm;
-            }
-        }
 
         $reading = $station->sensorReadings()->create([
             'water_level_cm' => $waterLevelCm,
