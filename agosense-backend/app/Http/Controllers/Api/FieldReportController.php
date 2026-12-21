@@ -69,7 +69,7 @@ class FieldReportController extends Controller
         $fieldReport = FieldReport::findOrFail($fieldReportId);
 
         $validated = $request->validate([
-            'status' => ['required', 'in:pending,in_progress,resolved'],
+            'status' => ['required', 'in:pending,reviewed,resolved'],
         ]);
 
         $fieldReport->update($validated);

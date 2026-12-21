@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreStationRequest;
+use App\Http\Requests\UpdateStationThresholdRequest;
 use App\Models\Station;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 
 class StationManagementController extends Controller
@@ -33,9 +34,9 @@ class StationManagementController extends Controller
         return response()->json(['message' => "Station {$stationCode} and its readings, alerts, and linked field reports were deleted."]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreStationRequest $request): JsonResponse
     {
-        $station = Station::create($this->validatedStation($request));
+        $station = Station::create($request->validated());
 
         return response()->json([
             'message' => 'Station added successfully.',
@@ -43,9 +44,9 @@ class StationManagementController extends Controller
         ], 201);
     }
 
-    public function update(Request $request, Station $station): JsonResponse
+    public function update(StoreStationRequest $request, Station $station): JsonResponse
     {
-        $station->update($this->validatedStation($request, $station));
+        $station->update($request->validated());
 
         return response()->json([
             'message' => 'Station updated successfully.',
@@ -53,11 +54,9 @@ class StationManagementController extends Controller
         ]);
     }
 
-    public function updateThreshold(Request $request, Station $station): JsonResponse
+    public function updateThreshold(UpdateStationThresholdRequest $request, Station $station): JsonResponse
     {
-        $validated = $request->validate([
-            'warning_threshold_cm' => ['required', 'numeric', 'min:1', 'max:10000'],
-        ]);
+        $validated = $request->validated();
 
         $station->update(['warning_threshold_cm' => $validated['warning_threshold_cm']]);
 
@@ -67,17 +66,4 @@ class StationManagementController extends Controller
         ]);
     }
 
-    private function validatedStation(Request $request, ?Station $station = null): array
-    {
-        $required = $station ? 'sometimes' : 'required';
-
-        return $request->validate([
-            'station_code' => [$required, 'string', 'max:32', Rule::unique('stations', 'station_code')->ignore($station?->id)],
-            'location_name' => [$required, 'string', 'max:255'],
-            'latitude' => [$required, 'numeric', 'between:-90,90'],
-            'longitude' => [$required, 'numeric', 'between:-180,180'],
-            'status' => [$required, Rule::in(['active', 'maintenance', 'offline'])],
-            'warning_threshold_cm' => [$required, 'numeric', 'min:1', 'max:10000'],
-        ]);
-    }
 }

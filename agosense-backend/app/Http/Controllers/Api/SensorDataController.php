@@ -3,21 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreSensorReadingRequest;
 use App\Models\Station;
-use App\Models\SensorReading;
-use Illuminate\Http\Request;
 
 class SensorDataController extends Controller
 {
-    public function store(Request $request)
+    public function store(StoreSensorReadingRequest $request)
     {
-        $validated = $request->validate([
-            'station_code' => 'required|exists:stations,station_code',
-            'water_level_cm' => 'nullable|numeric|min:0',
-            'flow_rate_lpm' => 'sometimes|nullable|numeric|min:0',
-            'flow_rate' => 'sometimes|nullable|numeric|min:0',
-            'battery_voltage' => 'nullable|numeric|min:0',
-        ]);
+        $validated = $request->validated();
 
         $station = Station::where('station_code', $validated['station_code'])->firstOrFail();
         $waterLevelCm = $validated['water_level_cm'];

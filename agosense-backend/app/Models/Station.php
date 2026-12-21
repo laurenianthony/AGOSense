@@ -36,4 +36,9 @@ class Station extends Model
     {
         return $this->hasMany(FieldReport::class);
     }
+
+    public function dailySensorSummaries(): HasMany
+    {
+        return $this->hasMany(DailySensorSummary::class);
+    }
 }
