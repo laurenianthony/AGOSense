@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Artisan;
 
 class DatabaseSeeder extends Seeder
 {
@@ -16,8 +15,6 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
         User::firstOrCreate(
             ['email' => 'admin@agosense.com'],
             [
@@ -28,7 +25,14 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // Keep the daily-only history view populated immediately after seeding.
-        Artisan::call('sensors:aggregate', ['--scope' => 'daily']);
+        User::firstOrCreate(
+            ['email' => 'viewer@agosense.com'],
+            [
+                'name' => 'Viewer Demo',
+                'password' => bcrypt('Agosense_Viewer1'),
+                'role' => 'viewer',
+                'is_approved' => true,
+            ]
+        );
     }
 }

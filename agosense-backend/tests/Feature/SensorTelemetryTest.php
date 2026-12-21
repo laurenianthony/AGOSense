@@ -24,7 +24,7 @@ class SensorTelemetryTest extends TestCase
 
     public function test_valid_telemetry_upload_returns_created(): void
     {
-        $this->station();
+        $station = $this->station();
 
         $this->postJson('/api/v1/sensor-readings', [
             'station_code' => 'CAL-DRN-01',
@@ -35,7 +35,7 @@ class SensorTelemetryTest extends TestCase
             ->assertJsonPath('success', true);
 
         $this->assertDatabaseHas('sensor_readings', [
-            'station_id' => 1,
+            'station_id' => $station->id,
             'water_level_cm' => 4.9,
             'flow_rate' => 1.0,
             'battery_voltage' => 12.5,
@@ -44,7 +44,7 @@ class SensorTelemetryTest extends TestCase
 
     public function test_null_blind_zone_water_level_is_accepted(): void
     {
-        $this->station();
+        $station = $this->station();
 
         $this->postJson('/api/v1/sensor-readings', [
             'station_code' => 'CAL-DRN-01',
@@ -53,7 +53,7 @@ class SensorTelemetryTest extends TestCase
         ])->assertCreated();
 
         $this->assertDatabaseHas('sensor_readings', [
-            'station_id' => 1,
+            'station_id' => $station->id,
             'water_level_cm' => null,
             'flow_rate' => 0.0,
         ]);
